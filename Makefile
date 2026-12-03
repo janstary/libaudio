@@ -15,7 +15,7 @@ TEST	= test-file test-rw
 all: $(LIBS)
 
 libaudio.a: $(OBJS)
-	ar -r libaudio.a $(OBJS)
+	ar rs libaudio.a $(OBJS)
 
 libaudio.so: $(OBJS)
 	$(CC) -shared -o libaudio.so $(OBJS)
