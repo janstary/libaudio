@@ -1,12 +1,9 @@
-/* Test elementary reading and writing that libaudio does:
+/*
  * 1. Generate a sine wave of given frequency, rate and length.
  * 2. Write the raw samples into a file and read them back.
  * 4. Create an audio file containing the difference.
  * 5. Repeat for every encoding we support.
  * 6. Return 0 iff there was no error.
- *
- * FIXME beware the sin() of a large argument (fmod?)
- * FIXME multichanel? Or should that be tested separately?
  */
 
 #include <stdlib.h>
@@ -32,7 +29,7 @@ struct encoding {
 { AU_ENCTYPE_PCM | AU_ENCODING_UNSIGNED | AU_ORDER_LE   | 32, "pcm-u32le" },
 { AU_ENCTYPE_PCM | AU_ENCODING_UNSIGNED | AU_ORDER_BE   | 32, "pcm-u32be" },
 { AU_ENCTYPE_PCM | AU_ENCODING_FLOAT    | AU_ORDER_LE   | 32, "pcm-f32le" },
-{ AU_ENCTYPE_PCM | AU_ENCODING_FLOAT    | AU_ORDER_BE   | 32, "pcm-f32be" }
+{ AU_ENCTYPE_PCM | AU_ENCODING_FLOAT    | AU_ORDER_BE   | 32, "pcm-f32be" },
 };
 #define NUMENCODING ((int)(sizeof(encodings) / sizeof(struct encoding)))
 

@@ -9,8 +9,8 @@
 int
 main(void)
 {
-	AUINFO info;
-	AUFILE *file = NULL;
+	struct auinfo info;
+	struct aufile *file = NULL;
 
 	bzero(&info, sizeof(info));
 	if ((file = au_open(NAME, AU_WRITE, &info)))
@@ -24,7 +24,7 @@ main(void)
 	if ((file = au_open(NAME, AU_WRITE, &info)))
 		return 1;
 
-	info.encoding |= AU_ENCODING_FLOAT;
+	info.encoding |= AU_ENCODING_SIGNED;
 	if ((file = au_open(NAME, AU_WRITE, &info)))
 		return 1;
 
@@ -55,7 +55,7 @@ main(void)
 	if ((file = au_open(NAME, AU_READ, &info)))
 		return 1;
 
-	info.encoding |= AU_ENCODING_FLOAT;
+	info.encoding |= AU_ENCODING_SIGNED;
 	if ((file = au_open(NAME, AU_READ, &info)))
 		return 1;
 
