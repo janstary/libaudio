@@ -1,13 +1,13 @@
+does any unix have audio(3)?
+	that is to say, do we have a clash of names?
+
 au_check(info)
 
+test-rw: test with many channels as well
+
+support floats = f32le
+
 read an write _frames_ (as opposed to samples)
-
-manpage:
-	document au_info()
-
-au_info:
-	display num of samples/frames too
-	(usualy this will go into the header)
 
 pcm:
 	increment file->frames and file->samples when writing

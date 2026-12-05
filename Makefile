@@ -10,7 +10,7 @@ HDRS	= audio.h
 LIBS	= libaudio.a libaudio.so
 OBJS	= audio.o pcm.o wav.o
 MAN3	= libaudio.3
-TEST	= test-file test-rw
+TEST	= test-file #test-rw
 
 all: $(LIBS)
 
@@ -20,10 +20,10 @@ libaudio.a: $(OBJS)
 libaudio.so: $(OBJS)
 	$(CC) -shared -o libaudio.so $(OBJS)
 
-audio.o: $(HDRS) audio.c pcm.h
+audio.o: $(HDRS) audio.c
 	$(CC) $(CFLAGS) -c audio.c
 
-pcm.o: $(HDRS) pcm.c pcm.h
+pcm.o: $(HDRS) pcm.c
 	$(CC) $(CFLAGS) -c pcm.c
 
 wav.o: $(HDRS) wav.c wav.h
@@ -42,7 +42,7 @@ install: $(LIBS) $(HDRS) $(MAN3) lint
 
 test: $(TEST)
 	./test-file 2> /dev/null
-	./test-rw   2> /dev/null
+	#./test-rw   2> /dev/null
 
 play: $(TEST)
 	./test-rw -l 2

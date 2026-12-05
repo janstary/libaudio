@@ -5,101 +5,113 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 
-typedef enum {
-#define NUMTYPES 3
-	AU_FILETYPE_UNKNOWN	= 0x0000,
-	AU_FILETYPE_RAW		= 0x0001,
-	AU_FILETYPE_WAV		= 0x0002
-} AUFILETYPE;
+/* Routines that read and write multibyte integers in the given byte order.
+ * The extra variable in the W*() makes it possible to use e.g.
+ * W16LE(p, *s++) without incrementing _s_ more than once. */
 
-typedef enum {
-	AU_READ			= 0x0000,
-	AU_WRITE		= 0x0001
-} AUMODE;
+#define R16LE(p) ( (p[0] << 0) | (p[1] << 8) )
+#define R16BE(p) ( (p[1] << 0) | (p[0] << 8) )
+#define R32LE(p) ( (p[0] << 0) | (p[1] << 8) | (p[2] << 16) | (p[3] << 24) )
+#define R32BE(p) ( (p[3] << 0) | (p[2] << 8) | (p[1] << 16) | (p[0] << 24) )
 
-/* The encoding is completely described in four bytes, specifying
- * the encoding type, the sample encoding, byteorder, and bitsize;
- * e.g. PCM, signed integers, little endian, 16 bits.
- * The first three are #defined constants,
- * the bitsize is just a number itself. */
+#define W16LE(p,s) {		\
+	uint16_t _s = s;	\
+	p[0] = ((_s) >> 0);	\
+	p[1] = ((_s) >> 8);	\
+}
 
+#define W16BE(p,s) {		\
+	uint16_t _s = s;	\
+	p[0] = ((_s) >> 8);	\
+	p[1] = ((_s) >> 0);	\
+}
+
+#define W32LE(p,s) {		\
+	uint32_t _s = s;	\
+	p[0] = ((_s) >>  0);	\
+	p[1] = ((_s) >>  8);	\
+	p[2] = ((_s) >> 16);	\
+	p[3] = ((_s) >> 24);	\
+}
+
+#define W32BE(p,s) {		\
+	uint32_t _s = s;	\
+	p[0] = ((_s) >> 24);	\
+	p[1] = ((_s) >> 16);	\
+	p[2] = ((_s) >>  8);	\
+	p[3] = ((_s) >>  0);	\
+}
+
+/* typedef union { uint32_t u; float f;
+} ufloat;
+
+static inline float
+RFLE(unsigned char* p)
+{
+	ufloat uf;
+	uf.u = (uint32_t)R32LE(p);
+	return uf.f;
+}
+
+static inline float
+RFBE(unsigned char* p)
+{
+	ufloat uf;
+	uf.u = (uint32_t)R32BE(p);
+	return uf.f;
+}
+
+#define WFLE(p,s) { ufloat uf; uf.f = s; W32LE(p, uf.u); }
+#define WFBE(p,s) { ufloat uf; uf.f = s; W32BE(p, uf.u); }
+*/
+
+struct auinfo {
+#define AU_FILETYPE_UNKNOWN	0
+#define	AU_FILETYPE_RAW		1
+#define	AU_FILETYPE_WAV		2
+#define NUMTYPES		3
+	uint16_t	filetype;
+	uint16_t	channels;
+	uint32_t	srate;
 #define AU_ENCTYPE_MASK		0xff000000
 #define AU_ENCODING_MASK	0x00ff0000
 #define AU_ORDER_MASK		0x0000ff00
 #define AU_BITSIZE_MASK		0x000000ff
-
 #define AU_ENCTYPE_UNKNOWN	0x00000000
 #define AU_ENCTYPE_PCM		0x01000000
-
+#define AU_ENCTYPE_LOG		0x02000000
 #define AU_ENCODING_UNKNOWN	0x00000000
 #define AU_ENCODING_SIGNED	0x00010000
 #define AU_ENCODING_UNSIGNED	0x00020000
 #define AU_ENCODING_FLOAT	0x00030000
-
+#define AU_ENCODING_ALAW	0x00060000
+#define AU_ENCODING_ULAW	0x00070000
 #define AU_ORDER_NONE		0x00000000
 #define AU_ORDER_LE		0x00000100
 #define AU_ORDER_BE		0x00000200
-
-typedef struct info {
-	AUFILETYPE	filetype;
-	uint16_t	srate;
 	uint32_t	encoding;
-	uint8_t		channels;
-	uint32_t	frames;
-	uint32_t	samples;
-	double		seconds;
-} AUINFO;
+	uint64_t	frames;
+};
 
-typedef struct aufile {
+struct aufile {
 	int		fd;
 	char*		path;
-	AUMODE		mode;
-	AUINFO		*info;
+#define AU_READ		0
+#define AU_WRITE	1
+	int		mode;
+	struct auinfo*	info;
 
-	int		(*au_read_hdr) (int, AUINFO*);
-	int		(*au_write_hdr)(int, AUINFO*);
+	ssize_t (*au_read_hdr) (int, struct auinfo*);
+	ssize_t (*au_write_hdr)(int, struct auinfo*);
+};
 
-	ssize_t		(*au_read_s8)  (int,         int8_t*, size_t);
-	ssize_t		(*au_read_u8)  (int,        uint8_t*, size_t);
-	ssize_t		(*au_read_s16) (int,        int16_t*, size_t);
-	ssize_t		(*au_read_u16) (int,       uint16_t*, size_t);
-	ssize_t		(*au_read_s32) (int,        int32_t*, size_t);
-	ssize_t		(*au_read_u32) (int,       uint32_t*, size_t);
-	ssize_t		(*au_read_f32) (int,          float*, size_t);
+uint8_t		suff2type (const char*);
+uint8_t		name2type (const char*);
 
-	ssize_t		(*au_write_s8) (int, const   int8_t*, size_t);
-	ssize_t		(*au_write_u8) (int, const  uint8_t*, size_t);
-	ssize_t		(*au_write_s16)(int, const  int16_t*, size_t);
-	ssize_t		(*au_write_u16)(int, const uint16_t*, size_t);
-	ssize_t		(*au_write_s32)(int, const  int32_t*, size_t);
-	ssize_t		(*au_write_u32)(int, const uint32_t*, size_t);
-	ssize_t		(*au_write_f32)(int, const    float*, size_t);
-} AUFILE;
+struct aufile*	auopen	(const char*, int, struct auinfo*);
+int		auclose	(struct aufile*);
 
-
-/* audio.c */
-AUFILETYPE suff2type	(const char*);
-AUFILETYPE name2type	(const char*);
-void	print_encoding	(uint32_t);
-
-AUFILE*	au_open		(const char*, AUMODE, AUINFO*);
-void	au_info		(AUFILE*);
-int	au_close	(AUFILE*);
-
-ssize_t	au_read_s8	(AUFILE*,         int8_t*, size_t);
-ssize_t	au_read_u8	(AUFILE*,        uint8_t*, size_t);
-ssize_t	au_read_s16	(AUFILE*,        int16_t*, size_t);
-ssize_t	au_read_u16	(AUFILE*,       uint16_t*, size_t);
-ssize_t	au_read_s32	(AUFILE*,        int32_t*, size_t);
-ssize_t	au_read_u32	(AUFILE*,       uint32_t*, size_t);
-ssize_t	au_read_f32	(AUFILE*,          float*, size_t);
-
-ssize_t	au_write_s8	(AUFILE*, const   int8_t*, size_t);
-ssize_t	au_write_u8	(AUFILE*, const  uint8_t*, size_t);
-ssize_t	au_write_s16	(AUFILE*, const  int16_t*, size_t);
-ssize_t	au_write_u16	(AUFILE*, const uint16_t*, size_t);
-ssize_t	au_write_s32	(AUFILE*, const  int32_t*, size_t);
-ssize_t	au_write_u32	(AUFILE*, const uint32_t*, size_t);
-ssize_t	au_write_f32	(AUFILE*, const    float*, size_t);
+ssize_t		auread	(struct aufile*, void*, size_t);
+ssize_t		auwrite	(struct aufile*, void*, size_t);
 
 #endif

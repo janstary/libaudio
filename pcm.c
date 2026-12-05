@@ -5,7 +5,6 @@
 #include <err.h>
 
 #include "audio.h"
-#include "pcm.h"
 
 /* These are the linear PCM reading and writing functions.
  * The names follow a "pcm_{read,write}_src_as_dst" pattern:
@@ -16,76 +15,43 @@
  * samples are always stored in memory in the native byte order.
  * The r/w functions return the number of samples read/written, or -1. */
 
-#define BUFSIZE  (32 * 1024)
+#define BUFSIZE  (1024 * 1024)
 #define MIN(x,y) ((x) < (y) ? (x) : (y))
 
-
-/* Multibyte integer reading and writing routines.
- * The extra variable makes it possible to use e.g. W16LE(p, *samples++)
- * without having 'samples' incremented more than once. */
-
-#define R16LE(p) ( (p[0] << 0) | (p[1] << 8) )
-#define R16BE(p) ( (p[1] << 0) | (p[0] << 8) )
-#define R32LE(p) ( (p[0] << 0) | (p[1] << 8) | (p[2] << 16) | (p[3] << 24) )
-#define R32BE(p) ( (p[3] << 0) | (p[2] << 8) | (p[1] << 16) | (p[0] << 24) )
-
-#define W16LE(p,s) {		\
-	uint16_t _s = s;	\
-	p[0] = ((_s) >> 0);	\
-	p[1] = ((_s) >> 8);	\
-}
-
-#define W16BE(p,s) {		\
-	uint16_t _s = s;	\
-	p[0] = ((_s) >> 8);	\
-	p[1] = ((_s) >> 0);	\
-}
-
-#define W32LE(p,s) {		\
-	uint32_t _s = s;	\
-	p[0] = ((_s) >>  0);	\
-	p[1] = ((_s) >>  8);	\
-	p[2] = ((_s) >> 16);	\
-	p[3] = ((_s) >> 24);	\
-}
-
-#define W32BE(p,s) {		\
-	uint32_t _s = s;	\
-	p[0] = ((_s) >> 24);	\
-	p[1] = ((_s) >> 16);	\
-	p[2] = ((_s) >>  8);	\
-	p[3] = ((_s) >>  0);	\
-}
-
-/* Float reading and writing routines. */
-
-typedef union {
-	uint32_t u;
-	float f;
-} ufloat;
-
-static inline float
-RFLE(unsigned char* p)
+/* Read frames from a given aufile into the provided buffer.
+ * It is the caller's responsibility to provide enough space.
+ * Return number of frames read, or -1 for error. */
+ssize_t
+auread(struct aufile* file, void* dst, size_t frames)
 {
-	ufloat uf;
-	uf.u = (uint32_t)R32LE(p);
-	return uf.f;
+	ssize_t len;
+	ssize_t got;
+	len = file->info->channels * frames;
+	len *= (file->info->encoding & AU_BITSIZE_MASK) / 8;
+	if ((got = read(file->fd, dst, len)) == -1)
+		err(1, NULL);
+	got /= (file->info->encoding & AU_BITSIZE_MASK) / 8;
+	got /= file->info->channels;
+	return got;
 }
 
-static inline float
-RFBE(unsigned char* p)
+/* Write frames from a given buffer into an audio file.
+ * Return number of frames written, or -1 for error. */
+ssize_t
+auwrite(struct aufile* file, void* src, size_t frames)
 {
-	ufloat uf;
-	uf.u = (uint32_t)R32BE(p);
-	return uf.f;
+	ssize_t len;
+	ssize_t did;
+	len = file->info->channels * frames;
+	len *= (file->info->encoding & AU_BITSIZE_MASK) / 8;
+	if ((did = write(file->fd, src, len)) == -1)
+		err(1, NULL);
+	did /= (file->info->encoding & AU_BITSIZE_MASK) / 8;
+	did /= file->info->channels;
+	return did;
 }
 
-#define WFLE(p,s) { ufloat uf; uf.f = s; W32LE(p, uf.u); }
-#define WFBE(p,s) { ufloat uf; uf.f = s; W32BE(p, uf.u); }
-
-
-/* int8_t */
-
+/*
 static ssize_t
 pcm_read_s8_as_s8(int fd, int8_t *samples, size_t len)
 {
@@ -393,8 +359,6 @@ pcm_write_s8_as_f32be(int fd, const int8_t *samples, size_t len)
 	return tot;
 }
 
-/* uint8_t */
-
 static ssize_t
 pcm_read_u8_as_s8(int fd, int8_t *samples, size_t len)
 {
@@ -695,8 +659,6 @@ pcm_write_u8_as_f32be(int fd, const uint8_t *samples, size_t len)
 	}
 	return tot;
 }
-
-/* int16_t */
 
 static ssize_t
 pcm_read_s16le_as_s8(int fd, int8_t *samples, size_t len)
@@ -1148,8 +1110,6 @@ pcm_write_s16_as_f32be(int fd, const int16_t *samples, size_t len)
 	return tot;
 }
 
-/* uint16_t */
-
 static ssize_t
 pcm_read_u16le_as_s8(int fd, int8_t *samples, size_t len)
 {
@@ -1591,8 +1551,6 @@ pcm_write_u16_as_f32be(int fd, const uint16_t *samples, size_t len)
 	}
 	return tot;
 }
-
-/* int32_t */
 
 static ssize_t
 pcm_read_s32le_as_s8(int fd, int8_t *samples, size_t len)
@@ -2044,8 +2002,6 @@ pcm_write_s32_as_f32be(int fd, const int32_t *samples, size_t len)
 	return tot;
 }
 
-/* uint32_t */
-
 static ssize_t
 pcm_read_u32le_as_s8(int fd, int8_t *samples, size_t len)
 {
@@ -2276,7 +2232,6 @@ pcm_write_u32_as_u16be(int fd, const uint32_t *samples, size_t len)
 		buflen = MIN(len, BUFSIZE);
 		for (i = 0, p = buf; i < buflen; i += 1, p += 2)
 			W16BE(p, *samples++ >> 16);
-			/* FIXME: je vsude spravne [RW][16|32][BL]? */
 		if ((w = write(fd, buf, buflen * 2)) == -1)
 			err(1, NULL);
 		len -= buflen;
@@ -2488,9 +2443,9 @@ pcm_write_u32_as_f32be(int fd, const uint32_t *samples, size_t len)
 	}
 	return tot;
 }
+*/
 
-/* float */
-
+/*
 static ssize_t
 pcm_read_f32le_as_s8(int fd, int8_t *samples, size_t len)
 {
@@ -2948,256 +2903,4 @@ pcm_write_f32_as_f32be(int fd, const float *samples, size_t len)
 	}
 	return tot;
 }
-
-
-int
-pcm_init(AUFILE *file)
-{
-	if (file == NULL || file->info == NULL)
-		return -1;
-	if ((file->info->encoding & AU_ENCTYPE_MASK) != AU_ENCTYPE_PCM) {
-		warnx("Will not intitialize non PCM file as PCM");
-		return -1;
-	}
-
-	if (file->mode == AU_READ) {
-		switch (file->info->encoding
-		& (AU_ENCODING_MASK | AU_ORDER_MASK | AU_BITSIZE_MASK)) {
-		case AU_ENCODING_SIGNED | AU_ORDER_NONE | 8:
-			file->au_read_s8  = pcm_read_s8_as_s8;
-			file->au_read_u8  = pcm_read_s8_as_u8;
-			file->au_read_s16 = pcm_read_s8_as_s16;
-			file->au_read_u16 = pcm_read_s8_as_u16;
-			file->au_read_s32 = pcm_read_s8_as_s32;
-			file->au_read_u32 = pcm_read_s8_as_u32;
-			file->au_read_f32 = pcm_read_s8_as_f32;
-			break;
-		case AU_ENCODING_UNSIGNED | AU_ORDER_NONE | 8:
-			file->au_read_s8  = pcm_read_u8_as_s8;
-			file->au_read_u8  = pcm_read_u8_as_u8;
-			file->au_read_s16 = pcm_read_u8_as_s16;
-			file->au_read_u16 = pcm_read_u8_as_u16;
-			file->au_read_s32 = pcm_read_u8_as_s32;
-			file->au_read_u32 = pcm_read_u8_as_u32;
-			file->au_read_f32 = pcm_read_u8_as_f32;
-			break;
-		case AU_ENCODING_SIGNED | AU_ORDER_LE | 16:
-			file->au_read_s8  = pcm_read_s16le_as_s8;
-			file->au_read_u8  = pcm_read_s16le_as_u8;
-			file->au_read_s16 = pcm_read_s16le_as_s16;
-			file->au_read_u16 = pcm_read_s16le_as_u16;
-			file->au_read_s32 = pcm_read_s16le_as_s32;
-			file->au_read_u32 = pcm_read_s16le_as_u32;
-			file->au_read_f32 = pcm_read_s16le_as_f32;
-			break;
-		case AU_ENCODING_SIGNED | AU_ORDER_BE | 16:
-			file->au_read_s8  = pcm_read_s16be_as_s8;
-			file->au_read_u8  = pcm_read_s16be_as_u8;
-			file->au_read_s16 = pcm_read_s16be_as_s16;
-			file->au_read_u16 = pcm_read_s16be_as_u16;
-			file->au_read_s32 = pcm_read_s16be_as_s32;
-			file->au_read_u32 = pcm_read_s16be_as_u32;
-			file->au_read_f32 = pcm_read_s16be_as_f32;
-			break;
-		case AU_ENCODING_UNSIGNED | AU_ORDER_LE | 16:
-			file->au_read_s8  = pcm_read_u16le_as_s8;
-			file->au_read_u8  = pcm_read_u16le_as_u8;
-			file->au_read_s16 = pcm_read_u16le_as_s16;
-			file->au_read_u16 = pcm_read_u16le_as_u16;
-			file->au_read_s32 = pcm_read_u16le_as_s32;
-			file->au_read_u32 = pcm_read_u16le_as_u32;
-			file->au_read_f32 = pcm_read_u16le_as_f32;
-			break;
-		case AU_ENCODING_UNSIGNED | AU_ORDER_BE | 16:
-			file->au_read_s8  = pcm_read_u16be_as_s8;
-			file->au_read_u8  = pcm_read_u16be_as_u8;
-			file->au_read_s16 = pcm_read_u16be_as_s16;
-			file->au_read_u16 = pcm_read_u16be_as_u16;
-			file->au_read_s32 = pcm_read_u16be_as_s32;
-			file->au_read_u32 = pcm_read_u16be_as_u32;
-			file->au_read_f32 = pcm_read_u16be_as_f32;
-			break;
-		case AU_ENCODING_SIGNED | AU_ORDER_LE | 32:
-			file->au_read_s8  = pcm_read_s32le_as_s8;
-			file->au_read_u8  = pcm_read_s32le_as_u8;
-			file->au_read_s16 = pcm_read_s32le_as_s16;
-			file->au_read_u16 = pcm_read_s32le_as_u16;
-			file->au_read_s32 = pcm_read_s32le_as_s32;
-			file->au_read_u32 = pcm_read_s32le_as_u32;
-			file->au_read_f32 = pcm_read_s32le_as_f32;
-			break;
-		case AU_ENCODING_SIGNED | AU_ORDER_BE | 32:
-			file->au_read_s8  = pcm_read_s32be_as_s8;
-			file->au_read_u8  = pcm_read_s32be_as_u8;
-			file->au_read_s16 = pcm_read_s32be_as_s16;
-			file->au_read_u16 = pcm_read_s32be_as_u16;
-			file->au_read_s32 = pcm_read_s32be_as_s32;
-			file->au_read_u32 = pcm_read_s32be_as_u32;
-			file->au_read_f32 = pcm_read_s32be_as_f32;
-			break;
-		case AU_ENCODING_UNSIGNED | AU_ORDER_LE | 32:
-			file->au_read_s8  = pcm_read_u32le_as_s8;
-			file->au_read_u8  = pcm_read_u32le_as_u8;
-			file->au_read_s16 = pcm_read_u32le_as_s16;
-			file->au_read_u16 = pcm_read_u32le_as_u16;
-			file->au_read_s32 = pcm_read_u32le_as_s32;
-			file->au_read_u32 = pcm_read_u32le_as_u32;
-			file->au_read_f32 = pcm_read_u32le_as_f32;
-			break;
-		case AU_ENCODING_UNSIGNED | AU_ORDER_BE | 32:
-			file->au_read_s8  = pcm_read_u32be_as_s8;
-			file->au_read_u8  = pcm_read_u32be_as_u8;
-			file->au_read_s16 = pcm_read_u32be_as_s16;
-			file->au_read_u16 = pcm_read_u32be_as_u16;
-			file->au_read_s32 = pcm_read_u32be_as_s32;
-			file->au_read_u32 = pcm_read_u32be_as_u32;
-			file->au_read_f32 = pcm_read_u32be_as_f32;
-			break;
-		case AU_ENCODING_FLOAT | AU_ORDER_LE | 32:
-			file->au_read_s8  = pcm_read_f32le_as_s8;
-			file->au_read_u8  = pcm_read_f32le_as_u8;
-			file->au_read_s16 = pcm_read_f32le_as_s16;
-			file->au_read_u16 = pcm_read_f32le_as_u16;
-			file->au_read_s32 = pcm_read_f32le_as_s32;
-			file->au_read_u32 = pcm_read_f32le_as_u32;
-			file->au_read_f32 = pcm_read_f32le_as_f32;
-			break;
-		case AU_ENCODING_FLOAT | AU_ORDER_BE | 32:
-			file->au_read_s8  = pcm_read_f32be_as_s8;
-			file->au_read_u8  = pcm_read_f32be_as_u8;
-			file->au_read_s16 = pcm_read_f32be_as_s16;
-			file->au_read_u16 = pcm_read_f32be_as_u16;
-			file->au_read_s32 = pcm_read_f32be_as_s32;
-			file->au_read_u32 = pcm_read_f32be_as_u32;
-			file->au_read_f32 = pcm_read_f32be_as_f32;
-			break;
-		default:
-			warnx("Don't know how to read this PCM:");
-			print_encoding(file->info->encoding);
-			return -1;
-			break;
-		}
-	}
-
-	if (file->mode == AU_WRITE) {
-		switch (file->info->encoding
-		& (AU_ENCODING_MASK | AU_ORDER_MASK | AU_BITSIZE_MASK)) {
-		case AU_ENCODING_SIGNED | AU_ORDER_NONE | 8:
-			file->au_write_s8  = pcm_write_s8_as_s8;
-			file->au_write_u8  = pcm_write_u8_as_s8;
-			file->au_write_s16 = pcm_write_s16_as_s8;
-			file->au_write_u16 = pcm_write_u16_as_s8;
-			file->au_write_s32 = pcm_write_s32_as_s8;
-			file->au_write_u32 = pcm_write_u32_as_s8;
-			file->au_write_f32 = pcm_write_f32_as_s8;
-			break;
-		case AU_ENCODING_UNSIGNED | AU_ORDER_NONE | 8:
-			file->au_write_s8  = pcm_write_s8_as_u8;
-			file->au_write_u8  = pcm_write_u8_as_u8;
-			file->au_write_s16 = pcm_write_s16_as_u8;
-			file->au_write_u16 = pcm_write_u16_as_u8;
-			file->au_write_s32 = pcm_write_s32_as_u8;
-			file->au_write_u32 = pcm_write_u32_as_u8;
-			file->au_write_f32 = pcm_write_f32_as_u8;
-			break;
-		case AU_ENCODING_SIGNED | AU_ORDER_LE | 16:
-			file->au_write_s8  = pcm_write_s8_as_s16le;
-			file->au_write_u8  = pcm_write_u8_as_s16le;
-			file->au_write_s16 = pcm_write_s16_as_s16le;
-			file->au_write_u16 = pcm_write_u16_as_s16le;
-			file->au_write_s32 = pcm_write_s32_as_s16le;
-			file->au_write_u32 = pcm_write_u32_as_s16le;
-			file->au_write_f32 = pcm_write_f32_as_s16le;
-			break;
-		case AU_ENCODING_SIGNED | AU_ORDER_BE | 16:
-			file->au_write_s8  = pcm_write_s8_as_s16be;
-			file->au_write_u8  = pcm_write_u8_as_s16be;
-			file->au_write_s16 = pcm_write_s16_as_s16be;
-			file->au_write_u16 = pcm_write_u16_as_s16be;
-			file->au_write_s32 = pcm_write_s32_as_s16be;
-			file->au_write_u32 = pcm_write_u32_as_s16be;
-			file->au_write_f32 = pcm_write_f32_as_s16be;
-			break;
-		case AU_ENCODING_UNSIGNED | AU_ORDER_LE | 16:
-			file->au_write_s8  = pcm_write_s8_as_u16le;
-			file->au_write_u8  = pcm_write_u8_as_u16le;
-			file->au_write_s16 = pcm_write_s16_as_u16le;
-			file->au_write_u16 = pcm_write_u16_as_u16le;
-			file->au_write_s32 = pcm_write_s32_as_u16le;
-			file->au_write_u32 = pcm_write_u32_as_u16le;
-			file->au_write_f32 = pcm_write_f32_as_u16le;
-			break;
-		case AU_ENCODING_UNSIGNED | AU_ORDER_BE | 16:
-			file->au_write_s8  = pcm_write_s8_as_u16be;
-			file->au_write_u8  = pcm_write_u8_as_u16be;
-			file->au_write_s16 = pcm_write_s16_as_u16be;
-			file->au_write_u16 = pcm_write_u16_as_u16be;
-			file->au_write_s32 = pcm_write_s32_as_u16be;
-			file->au_write_u32 = pcm_write_u32_as_u16be;
-			file->au_write_f32 = pcm_write_f32_as_u16be;
-			break;
-		case AU_ENCODING_SIGNED | AU_ORDER_LE | 32:
-			file->au_write_s8  = pcm_write_s8_as_s32le;
-			file->au_write_u8  = pcm_write_u8_as_s32le;
-			file->au_write_s16 = pcm_write_s16_as_s32le;
-			file->au_write_u16 = pcm_write_u16_as_s32le;
-			file->au_write_s32 = pcm_write_s32_as_s32le;
-			file->au_write_u32 = pcm_write_u32_as_s32le;
-			file->au_write_f32 = pcm_write_f32_as_s32le;
-			break;
-		case AU_ENCODING_SIGNED | AU_ORDER_BE | 32:
-			file->au_write_s8  = pcm_write_s8_as_s32be;
-			file->au_write_u8  = pcm_write_u8_as_s32be;
-			file->au_write_s16 = pcm_write_s16_as_s32be;
-			file->au_write_u16 = pcm_write_u16_as_s32be;
-			file->au_write_s32 = pcm_write_s32_as_s32be;
-			file->au_write_u32 = pcm_write_u32_as_s32be;
-			file->au_write_f32 = pcm_write_f32_as_s32be;
-			break;
-		case AU_ENCODING_UNSIGNED | AU_ORDER_LE | 32:
-			file->au_write_s8  = pcm_write_s8_as_u32le;
-			file->au_write_u8  = pcm_write_u8_as_u32le;
-			file->au_write_s16 = pcm_write_s16_as_u32le;
-			file->au_write_u16 = pcm_write_u16_as_u32le;
-			file->au_write_s32 = pcm_write_s32_as_u32le;
-			file->au_write_u32 = pcm_write_u32_as_u32le;
-			file->au_write_f32 = pcm_write_f32_as_u32le;
-			break;
-		case AU_ENCODING_UNSIGNED | AU_ORDER_BE | 32:
-			file->au_write_s8  = pcm_write_s8_as_u32be;
-			file->au_write_u8  = pcm_write_u8_as_u32be;
-			file->au_write_s16 = pcm_write_s16_as_u32be;
-			file->au_write_u16 = pcm_write_u16_as_u32be;
-			file->au_write_s32 = pcm_write_s32_as_u32be;
-			file->au_write_u32 = pcm_write_u32_as_u32be;
-			file->au_write_f32 = pcm_write_f32_as_u32be;
-			break;
-		case AU_ENCODING_FLOAT | AU_ORDER_LE | 32:
-			file->au_write_s8  = pcm_write_s8_as_f32le;
-			file->au_write_u8  = pcm_write_u8_as_f32le;
-			file->au_write_s16 = pcm_write_s16_as_f32le;
-			file->au_write_u16 = pcm_write_u16_as_f32le;
-			file->au_write_s32 = pcm_write_s32_as_f32le;
-			file->au_write_u32 = pcm_write_u32_as_f32le;
-			file->au_write_f32 = pcm_write_f32_as_f32le;
-			break;
-		case AU_ENCODING_FLOAT | AU_ORDER_BE | 32:
-			file->au_write_s8  = pcm_write_s8_as_f32be;
-			file->au_write_u8  = pcm_write_u8_as_f32be;
-			file->au_write_s16 = pcm_write_s16_as_f32be;
-			file->au_write_u16 = pcm_write_u16_as_f32be;
-			file->au_write_s32 = pcm_write_s32_as_f32be;
-			file->au_write_u32 = pcm_write_u32_as_f32be;
-			file->au_write_f32 = pcm_write_f32_as_f32be;
-			break;
-		default:
-			warnx("Don't know how to write this PCM:");
-			print_encoding(file->info->encoding);
-			/* FIXME: print_encoding() should go to stderr here*/
-			return -1;
-			break;
-		}
-	}
-
-	return 0;
-}
+*/
