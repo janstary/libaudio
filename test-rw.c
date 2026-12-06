@@ -56,7 +56,7 @@ ssize_t
 auwrite(const char* name, AUINFO* info, const float* samples, const ssize_t len)
 {
 	ssize_t w;
-	AUFILE *file = NULL;
+	struct aufile *file = NULL;
 	if ((file = au_open(name, AU_WRITE, info)) == NULL) {
 		warnx("Cannot open %s for writing", name);
 		return -1;
@@ -68,7 +68,7 @@ auwrite(const char* name, AUINFO* info, const float* samples, const ssize_t len)
 		warnx("Only wrote %zd < %zd samples", w, len);
 		return -1;
 	}
-	if (au_close(file))
+	if (auclose(file))
 		return -1;
 	return w;
 }
@@ -79,7 +79,7 @@ ssize_t
 auread(const char* name, AUINFO* info, float* samples, ssize_t len)
 {
 	ssize_t r;
-	AUFILE *file = NULL;
+	struct aufile *file = NULL;
 	if ((file = au_open(name, AU_READ, info)) == NULL) {
 		warnx("Cannot open %s for reading", name);
 		return -1;
@@ -91,7 +91,7 @@ auread(const char* name, AUINFO* info, float* samples, ssize_t len)
 		warnx("Only read %zd < %zd samples", r, len);
 		return -1;
 	}
-	if (au_close(file))
+	if (auclose(file))
 		return -1;
 	return r;
 }
