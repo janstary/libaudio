@@ -84,7 +84,7 @@ wav_read_hdr(int fd, struct auinfo* info)
 		case 0:
 			break;
 		case 22:
-			if (read(fd, &hdr.elen, 22) != 22) {
+			if (read(fd, &hdr.vbps, 22) != 22) {
 				warnx("error reading wav fmt extension");
 				return -1;
 			}
@@ -94,6 +94,14 @@ wav_read_hdr(int fd, struct auinfo* info)
 	}
 	info->encoding |= AU_ORDER_LE;
 	info->encoding |= R16LE(hdr.bips);
+	if (read(fd, &hdr.data, 8) != 8) {
+		warnx("error reading data chunk");
+		return -1;
+	}
+	if (strncmp(hdr.data, "data", 4)) {
+		warnx("data chunk not found");
+		return -1;
+	}
 	return 0;
 }
 
@@ -103,9 +111,7 @@ wav_read_hdr(int fd, struct auinfo* info)
 ssize_t
 wav_write_hdr(int fd, struct auinfo* info)
 {
-	/*
 	off_t pos;
-	ssize_t w = 0;
 	struct wavhdr hdr;
 	if (NULL == info)
 		return -1;
@@ -113,10 +119,29 @@ wav_write_hdr(int fd, struct auinfo* info)
 		return -1;
 	if (-1 == lseek(fd, 0, SEEK_SET))
 		return -1;
-	write(fd, &hdr, sizeof(struct wavhdr));
+	memcpy(hdr.riff, "RIFF", 4);
+	W32LE(hdr.size, 0);		/* FIXME */
+	memcpy(hdr.wave, "WAVE", 4);
+	memcpy(hdr.fmt_, "fmt ", 4);
+	W32LE(hdr.flen, 16);
+	W16LE(hdr.afmt, WAVE_FORMAT_INT);	/* FIXME */
+	W16LE(hdr.chan, info->channels);
+	W32LE(hdr.rate, info->srate);
+	W32LE(hdr.bsec, 0);		/* FIXME */
+	W16LE(hdr.bypf, 0);		/* FIXME */
+	W16LE(hdr.bips, info->encoding & AU_BITSIZE_MASK);
+	/* FIXME extension if needed
+	unsigned char	elen[2];
+	unsigned char	vbps[2];
+	unsigned char	spkr[4];
+	unsigned char	guid[16];
+	*/
+	memcpy(hdr.data, "data", 4);
+	W32LE(hdr.dlen, 0);		/* FIXME */
+	if ((write(fd, &hdr, 36)) != 36)
+		err(1, NULL);
 	if (-1 == lseek(fd, pos, SEEK_SET))
 		return -1;
-	*/
 	return 0;
 }
 

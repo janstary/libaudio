@@ -28,7 +28,8 @@ struct wavhdr {
 	unsigned char	dlen[4];	/* bytes */
 };
 
+ssize_t	wav_read_hdr(int, struct auinfo *);
+ssize_t	wav_write_hdr(int, struct auinfo *);
 int	wav_init(struct aufile *);
-ssize_t	wav_read_hdr(int, struct auinfo*);
 
 #endif
