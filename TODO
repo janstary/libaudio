@@ -19,11 +19,17 @@ pcm:
 
 test suite
 	see what libsndfile/tests does, pcm* in particular
-	all conversions, in both directions, watch the diffs
+	all conversions, in both directions, watch/play the diffs
+
+file types:
+	raw
+	wav
+	au
 
 more encodings:
 	log PCM: alaw, mulaw
-	FLAC, OPUS, Ogg Vorbis
+	diff PCM, adaptive DPCM
+	FLAC, OPUS, Ogg Vorbis would mean external dependencies
 
 audio.h declares everything
 	cleanly split the public interface and the private parts
@@ -32,4 +38,5 @@ audio.h declares everything
 large file support?
 	what does libsndfile do on 32 bit systems?
 
-support tags?
+tags?
+	if we support tags in libaudio, the tools can use them
