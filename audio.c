@@ -45,6 +45,9 @@ name2type(const char* path)
 	return suff2type(++suff);
 }
 
+/* Open an audiofile, possibly overriding the file type and audio header
+ * with the provided type and the provided auinfo. Return a pointer to the
+ * aufile structure (allocated here), or NULL on error. */
 struct aufile*
 auopen(const char* path, int mode, struct auinfo* info)
 {
@@ -56,37 +59,37 @@ auopen(const char* path, int mode, struct auinfo* info)
 		return NULL;
 	if (info == NULL)
 		info = calloc(1, sizeof(struct auinfo));
-	if (info->filetype == AU_FILETYPE_UNKNOWN)
-		info->filetype = name2type(path);
-	if (info->filetype == AU_FILETYPE_UNKNOWN) {
-		warnx("Filetype of '%s' unknown.", path);
+	if (info->type == AU_FILETYPE_UNKNOWN)
+		info->type = name2type(path);
+	if (info->type == AU_FILETYPE_UNKNOWN) {
+		warnx("%s: unknown file type", path);
 		return NULL;
 	}
-	if (info->filetype == AU_FILETYPE_RAW || mode == AU_WRITE) {
-		if (info->srate == 0) {
-			warnx("sample rate of '%s' unknown", path);
+	if (info->type == AU_FILETYPE_RAW || mode == AU_WRITE) {
+		if (info->rate == 0) {
+			warnx("%s: sample rate not specified", path);
 			return NULL;
 		}
 		if ((info->encoding & AU_ENCTYPE_MASK) == 0) {
-			warnx("encoding type of '%s' unknown", path);
+			warnx("%s: encoding type not specified", path);
 			return NULL;
 		}
 		if ((info->encoding & AU_ENCODING_MASK) == 0) {
-			warnx("encoding of '%s' unknown", path);
+			warnx("%s: encoding not specified", path);
 			return NULL;
 		}
 		if ((info->encoding & AU_BITSIZE_MASK) == 0) {
-			warnx("sample size of '%s' unknown", path);
+			warnx("%s: sample size not specified", path);
 			return NULL;
 		}
 		if ((info->encoding & AU_ORDER_MASK) == 0
 		&&  (info->encoding & AU_BITSIZE_MASK) > 8) {
-			/* FIXME just use the native byteorder */
-			warnx("byte order of '%s' unknown", path);
+			/* FIXME some filetypes/encodings imply the order */
+			warnx("%s: byte order not specified", path);
 			return NULL;
 		}
-		if (info->channels == 0) {
-			warnx("number of channels in '%s' unknown", path);
+		if (info->chan == 0) {
+			warnx("%s: number of channels not specified", path);
 			return NULL;
 		}
 	}
@@ -94,43 +97,44 @@ auopen(const char* path, int mode, struct auinfo* info)
 		err(1, NULL);
 	if (strcmp(path, "-") == 0) {
 		if (mode == AU_READ) {
-			fprintf(stderr, "Reading stdin\n");
 			file->fd = STDIN_FILENO;
 		} else if (mode == AU_WRITE) {
-			fprintf(stderr, "Writing stdout\n");
 			file->fd = STDOUT_FILENO;
 		}
 	} else {
-		rw = mode == AU_READ
-			? O_RDONLY : O_WRONLY|O_CREAT|O_TRUNC;
+		rw = mode == AU_READ ? O_RDONLY : O_WRONLY|O_CREAT|O_TRUNC;
 		if ((file->fd = open(path, rw, 0644)) == -1) {
 			warnx("%s", path);
 			goto err;
 		}
 	}
-	file->info = info;
+	file->info = info; /* FIXME make a copy */
 	file->mode = mode;
 	file->path = strdup(path);
-	switch (file->info->filetype) {
+	if ((file->head = calloc(1, sizeof(struct header))) == NULL)
+		err(1, NULL);
+	switch (info->type) {
 		case AU_FILETYPE_RAW:
 			break;
 		case AU_FILETYPE_WAV:
 			wav_init(file);
 			break;
 		default:
-			warnx("Unknown filetype of %s", path);
+			warnx("%s: file type unknown", path);
 			goto err;
 			break;
 	}
 	if (file->mode == AU_READ) {
-		file->au_read_hdr(file->fd, file->info);
+		file->readhdr(file->fd, file->head);
+		/* FIXME figure out the auinfo from the header */
 	}
 	if (file->mode == AU_WRITE) {
-		file->au_write_hdr(file->fd, file->info);
+		/* FIXME figure the header out from the auinfo */
+		file->writehdr(file->fd, file->head);
 	}
 	return file;
 err:
-	free(file);
+	free(file); /* FIXME free the subsctructures */
 	return NULL;
 }
 

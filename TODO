@@ -1,3 +1,26 @@
+preserve unknown fields from headers
+	currently, out wav header only cares about the audio format
+	and ignores the cuepoints and labls and whatnot; so we lose
+	all that when we write the output header. We should preserve
+	those even if we don§t understand their structure (yet):
+	when converting wav to wav, we can copy e.g. the cuepoints.
+	But: (1) that means write_header() needs to know the original
+	header, beside tha auinfo, because auinfo doesn't have
+	the cuepoints; so the aufile structure needs to hold
+	the entire original header beside the auinfo we
+	figured out from the header; and (2) some processing
+	might change not only the auinfo (such as length),
+	but other chunks too: if we e.g. trim the file,
+	not only does the length change but some of the cuepoints
+	are no longer valid. So we have to look in both directions:
+	how does reading the individual chunks influence the auinfo,
+	and how does an auinfo change influence the chunks we write.
+
+do we realy need the ENCTYPE?
+	So far, we support linear PCM and log PCM;
+	but we never use the encoding _type_ as such,
+	what matters is the encoding
+
 does any unix have audio(3)?
 	that is to say, do we have a clash of names?
 

@@ -5,14 +5,14 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 
-/* Routines that read and write multibyte integers in the given byte order.
+/* Read and write multibyte integers in the given byte order.
  * The extra variable in the W*() makes it possible to use e.g.
  * W16LE(p, *s++) without incrementing _s_ more than once. */
 
-#define R16LE(p) ( (p[0] << 0) | (p[1] << 8) )
-#define R16BE(p) ( (p[1] << 0) | (p[0] << 8) )
-#define R32LE(p) ( (p[0] << 0) | (p[1] << 8) | (p[2] << 16) | (p[3] << 24) )
-#define R32BE(p) ( (p[3] << 0) | (p[2] << 8) | (p[1] << 16) | (p[0] << 24) )
+#define R16LE(p) ((uint16_t)((p[0]<<0) | (p[1]<<8) ))
+#define R16BE(p) ((uint16_t)((p[1]<<0) | (p[0]<<8) ))
+#define R32LE(p) ((uint32_t)((p[0]<<0) | (p[1]<<8) | (p[2]<<16) | (p[3]<<24)))
+#define R32BE(p) ((uint32_t)((p[3]<<0) | (p[2]<<8) | (p[1]<<16) | (p[0]<<24)))
 
 #define W16LE(p,s) {		\
 	uint16_t _s = s;	\
@@ -70,9 +70,9 @@ struct auinfo {
 #define	AU_FILETYPE_RAW		1
 #define	AU_FILETYPE_WAV		2
 #define NUMTYPES		3
-	uint16_t	filetype;
-	uint16_t	channels;
-	uint32_t	srate;
+	int			type;
+	uint16_t		chan;
+	uint32_t		rate;
 #define AU_ENCTYPE_MASK		0xff000000
 #define AU_ENCODING_MASK	0x00ff0000
 #define AU_ORDER_MASK		0x0000ff00
@@ -89,20 +89,28 @@ struct auinfo {
 #define AU_ORDER_NONE		0x00000000
 #define AU_ORDER_LE		0x00000100
 #define AU_ORDER_BE		0x00000200
-	uint32_t	encoding;
-	uint64_t	frames;
+	uint32_t		encoding;
+	uint64_t		nframes;
+};
+
+struct header {
+	uint32_t	size;
+	void*		data;
 };
 
 struct aufile {
-	int		fd;
-	char*		path;
-#define AU_READ		0
-#define AU_WRITE	1
-	int		mode;
-	struct auinfo*	info;
+	int			fd;
+	char*			path;
+#define AU_READ			0
+#define AU_WRITE		1
+	int			mode;
+	size_t			dpos; /* audio data starts at this byte */
+	struct header*		head;
+	struct auinfo*		info;
 
-	ssize_t (*au_read_hdr) (int, struct auinfo*);
-	ssize_t (*au_write_hdr)(int, struct auinfo*);
+	ssize_t (*readhdr)	(int, struct header*);
+	/*ssize_t (*parsehdr)	(int, struct header*);*/
+	ssize_t (*writehdr)	(int, struct header*);
 };
 
 uint8_t		suff2type (const char*);
