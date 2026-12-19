@@ -8,7 +8,7 @@
 #include "wav.h"
 
 struct cktype {
-	char		ckid[4];
+	char		ckid[8];
 	uint32_t	type;
 } cktypes[] = {
 	{ "fmt ", CHUNK_FMT	},

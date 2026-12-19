@@ -69,7 +69,7 @@ struct fmt {
 	unsigned char bsec[4];	/* bytes per second */
 	unsigned char bypf[2];	/* bytes per frame */
 	unsigned char bips[2];	/* bits per sample */
-	unsigned char extension[];
+	unsigned char fext[];	/* struct fext */
 };
 
 struct wavhdr {
@@ -100,13 +100,9 @@ struct bext {
 	char	history[];		/* EBU R98-1999 */
 };
 
-void tell_bext(struct chunk*);
-
 typedef struct {
 	u_int32_t	samples;
 } fact_t;
-
-void tell_fact(struct chunk* ck);
 
 typedef struct {
 	u_int32_t	id;
@@ -121,9 +117,6 @@ typedef struct {
 	u_int32_t npoints;
 	cuepoint_t points[];
 } cue_t;
-
-void tell_cuepoint(cuepoint_t* cp);
-void tell_cue(struct chunk* ck);
 
 /*
 typedef struct {
