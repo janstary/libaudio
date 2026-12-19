@@ -7,6 +7,23 @@
 #include "audio.h"
 #include "wav.h"
 
+struct cktype {
+	char		ckid[4];
+	uint32_t	type;
+} cktypes[] = {
+	{ "fmt ", CHUNK_FMT	},
+	{ "data", CHUNK_DATA	},
+	{ "bext", CHUNK_BEXT	},
+	{ "fact", CHUNK_FACT	},
+	{ "cue ", CHUNK_CUE	},
+	{ "list", CHUNK_LIST	},
+	{ "minf", CHUNK_MINF	},
+	{ "elm1", CHUNK_ELM1	},
+	{ "regn", CHUNK_REGN	},
+	{ "umid", CHUNK_UMID	},
+};
+#define NUMCHUNKS ((unsigned) ((sizeof(cktypes) / sizeof(struct cktype))))
+
 /* Read a RIFF header from an open file.
  * Return number of bytes read, or -1 on error. */
 ssize_t
@@ -36,61 +53,17 @@ read_riff(int fd, struct riff *riff)
 	return 12;
 }
 
-/*
-void
-prckhdr(ckhdr *ch)
-{
-	char buf[64];
-	snprintf(buf, 7+4+1, "CHUNK: %s", ch->ckid);
-	snprintf(buf+7+4, 32, " (%d bytes)\n", ch->size);
-	printf(buf);
-}
-*/
-
-/* FIXME redo the spaghetti ifelse into an array search */
 void
 init_chunk(struct chunk *ck)
 {
+	unsigned i;
 	if (ck == NULL)
 		return;
 	ck->type = CHUNK_UNKNOWN;
-	if (strncmp(ck->head.ckid, "fmt ", 4) == 0)
-		ck->type = CHUNK_FMT;
-	if (strncmp(ck->head.ckid, "data", 4) == 0)
-		ck->type = CHUNK_DATA;
-	/*
-	if (strncmp(ck->header->ckid, "bext", 4) == 0) {
-		ck->type = CHUNK_BEXT;
-		ck->tell = tell_bext;
+	for (i = 0; i < NUMCHUNKS; i++) {
+		if (strncmp(ck->head.ckid, cktypes[i].ckid, 4) == 0)
+			ck->type = cktypes[i].type;
 	}
-	if (strncmp(ck->header->ckid, "fact", 4) == 0) {
-		ck->type = CHUNK_FACT;
-		ck->tell = tell_fact;
-	}
-	if (strncmp(ck->header->ckid, "cue ", 4) == 0) {
-		ck->type = CHUNK_CUE;
-		ck->tell = tell_cue;
-	}
-	if (strncmp(ck->header->ckid, "list", 4) == 0) {
-		ck->type = CHUNK_LIST;
-		ck->tell = tell_list;
-	}
-	if (strncmp(ck->header->ckid, "minf", 4) == 0) {
-		ck->type = CHUNK_MINF;
-		ck->tell = tell_minf;
-	}
-	if (strncmp(ck->header->ckid, "elm1", 4) == 0) {
-		ck->type = CHUNK_ELM1;
-		ck->tell = tell_elm1;
-	}
-	if (strncmp(ck->header->ckid, "regn", 4) == 0) {
-		ck->type = CHUNK_REGN;
-		ck->tell = tell_regn;
-	}
-	if (strncmp(ck->header->ckid, "umid", 4) == 0) {
-		ck->type = CHUNK_UMID;
-	}
-	*/
 }
 
 /* Read the next chunk from an open file.
@@ -120,8 +93,6 @@ read_chunk(int fd, struct chunk **chunk)
 	ck->size = get;
 	init_chunk(ck);
 	printf("next chunk %u is %u bytes\n", ck->type, ck->size);
-	if ((ck->data = calloc(1, ck->size)) == NULL)
-		err(1, NULL);
 	if (ck->type == CHUNK_DATA) {
 		/* This is the actual audio data; skip reading this now
 		* (the caller will want to remember the position though).
@@ -131,6 +102,8 @@ read_chunk(int fd, struct chunk **chunk)
 			err(1, NULL);
 		return 8 + ck->size;
 	}
+	if ((ck->data = calloc(1, ck->size)) == NULL)
+		err(1, NULL);
 	if ((got = read(fd, ck->data, get)) == -1)
 		err(1, NULL);
 	if (got != get)
@@ -148,7 +121,6 @@ wav_readhdr(int fd, struct header* hdr)
 	ssize_t got = 0;
 	ssize_t tot = 0;
 	struct riff riff;
-	struct ckhdr ckhdr;
 	struct chunk *chunk[MAXCHUNKS];
 	struct chunk *ck;
 
@@ -161,16 +133,15 @@ wav_readhdr(int fd, struct header* hdr)
 	/* RIFF WAVE header does not tell the total heder size,
 	 * so we need to read the chunks one by one and sum it up. */
 
-	while (i < MAXCHUNKS && (got = read_chunk(fd, &ck)) > 0)
-		printf("got chunk\n");
+	while (i < MAXCHUNKS && (got = read_chunk(fd, &ck)) > 0) {
+		/* FIXME: for the DATA chunk, remember the position */
 		chunk[i++] = ck;
-
-	/*
-	if (c < 0) {
-		fprintf(stderr, "Cannot read next chunk\n");
-		return -1;
+		tot += got;
 	}
 
+	/* FIXME harvest the chunks for auinfo: mostly the "fmt " chunk */
+
+	/* 
 	for (i = 0 ; i < n ; i++) {
 		ck = chunks[i];
 		tell_chunk_header(ck->header);
