@@ -44,7 +44,7 @@ read_riff(int fd, struct riff *riff)
 	size = R32LE(riff->size);
 	if (size != buf.st_size - 8) {
 		warnx("RIFF header broken: size %d != %lld", size, buf.st_size);
-		return -1; /* FIXME carry on? */
+		/* carry on: don't give up on reading the file */
 	}
 	if (strncmp(riff->wave, "WAVE", 4)) {
 		warnx("WAVE header not found");
@@ -97,7 +97,7 @@ read_chunk(int fd, struct chunk **chunk)
 		/* This is the actual audio data; skip reading this now
 		* (the caller will want to remember the position though).
 		* Note that it is legal for other chunks to follow,
-		* so the header * does not necessarily end here. */
+		* so the "header" does not necessarily end here. */
 		if (lseek(fd, get, SEEK_CUR) == -1)
 			err(1, NULL);
 		return 8 + ck->size;
@@ -153,7 +153,7 @@ wav_readhdr(int fd, struct header* hdr)
 }
 
 ssize_t
-wav_parse(int fd, struct aufile* file)
+wav_parse(struct aufile* file)
 {
 	ssize_t r = 0;
 	ssize_t tot = 0;

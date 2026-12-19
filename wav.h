@@ -1,16 +1,6 @@
 #ifndef __AU_WAV_H_
 #define __AU_WAV_H_
 
-/*
-#include <sys/types.h>
-#include <sys/stat.h>
-#include <unistd.h>
-#include <stdlib.h>
-#include <string.h>
-#include <stdio.h>
-#include <fcntl.h>
-*/
-
 #include "audio.h"
 
 struct ckhdr {
@@ -88,24 +78,7 @@ struct wavhdr {
 	struct chunk*	chunks[MAXCHUNKS];
 };
 
-/*
-void tell_chunk_header(chunk_header_t *ch);
-int read_chunk_header(int fd, chunk_t *ck);
-int read_chunk_data(int fd, chunk_t* ck);
-int read_chunk(int fd, chunk_t **ck);
-
-void tell_unknown(chunk_t* ck);
-void tell_data(chunk_t* ck);
-void tell_extension(fmt_extension_t* fext);
-void tell_fmt(struct chunk* ck);
-*/
-
-ssize_t read_riff	(int, struct riff*);
-
-ssize_t	wav_read_hdr	(int, struct auinfo *);
-ssize_t	wav_write_hdr	(int, struct auinfo *);
 int	wav_init	(struct aufile *);
-
 
 struct bext {
 	char	description[256];	/* 64 short + 192 long */
