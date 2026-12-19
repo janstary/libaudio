@@ -130,9 +130,6 @@ wav_readhdr(int fd, struct header* hdr)
 	}
 	tot += got;
 
-	/* RIFF WAVE header does not tell the total heder size,
-	 * so we need to read the chunks one by one and sum it up. */
-
 	while (i < MAXCHUNKS && (got = read_chunk(fd, &ck)) > 0) {
 		/* FIXME: for the DATA chunk, remember the position */
 		chunk[i++] = ck;
@@ -140,14 +137,6 @@ wav_readhdr(int fd, struct header* hdr)
 	}
 
 	/* FIXME harvest the chunks for auinfo: mostly the "fmt " chunk */
-
-	/* 
-	for (i = 0 ; i < n ; i++) {
-		ck = chunks[i];
-		tell_chunk_header(ck->header);
-		(ck->tell)(ck);
-	}
-	*/
 
 	return tot;
 }
