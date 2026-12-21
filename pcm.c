@@ -26,12 +26,12 @@ auread(struct aufile* file, void* dst, size_t frames)
 {
 	ssize_t len;
 	ssize_t got;
-	len = file->info->chan * frames;
-	len *= (file->info->encoding & AU_BITSIZE_MASK) / 8;
+	len = file->info.chan * frames;
+	len *= (file->info.encoding & AU_BITSIZE_MASK) / 8;
 	if ((got = read(file->fd, dst, len)) == -1)
 		err(1, NULL);
-	got /= (file->info->encoding & AU_BITSIZE_MASK) / 8;
-	got /= file->info->chan;
+	got /= (file->info.encoding & AU_BITSIZE_MASK) / 8;
+	got /= file->info.chan;
 	return got;
 }
 
@@ -42,12 +42,12 @@ auwrite(struct aufile* file, void* src, size_t frames)
 {
 	ssize_t len;
 	ssize_t did;
-	len = file->info->chan * frames;
-	len *= (file->info->encoding & AU_BITSIZE_MASK) / 8;
+	len = file->info.chan * frames;
+	len *= (file->info.encoding & AU_BITSIZE_MASK) / 8;
 	if ((did = write(file->fd, src, len)) == -1)
 		err(1, NULL);
-	did /= (file->info->encoding & AU_BITSIZE_MASK) / 8;
-	did /= file->info->chan;
+	did /= (file->info.encoding & AU_BITSIZE_MASK) / 8;
+	did /= file->info.chan;
 	return did;
 }
 

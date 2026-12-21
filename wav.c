@@ -92,15 +92,15 @@ read_chunk(int fd, struct chunk **chunk)
 	ck->head = hdr;
 	ck->size = get;
 	init_chunk(ck);
-	printf("next chunk %u is %u bytes\n", ck->type, ck->size);
+	/*printf("chunk %u (%u bytes)\n", ck->type, ck->size);*/
 	if (ck->type == CHUNK_DATA) {
-		/* This is the actual audio data; skip reading this now
-		* (the caller will want to remember the position though).
-		* Note that it is legal for other chunks to follow,
-		* so the "header" does not necessarily end here. */
+	/* The actual audio data; skip this when reading the header
+	 * (the caller will surely want to remember the position though).
+	 * It is legal for other chunks to follow, so the "header" does
+	 * not necessarily end here. */
 		if (lseek(fd, get, SEEK_CUR) == -1)
 			err(1, NULL);
-		return 8 + ck->size;
+		return tot + ck->size;
 	}
 	if ((ck->data = calloc(1, ck->size)) == NULL)
 		err(1, NULL);
@@ -112,74 +112,19 @@ read_chunk(int fd, struct chunk **chunk)
 	return tot;
 }
 
-/* Read a WAV header from an open file.
- * Return number of bytes read, or -1 on error. */
-ssize_t
-wav_readhdr(int fd, struct header* hdr)
+/* Set up the file's auinfo according to the FMT chunk;
+ * only set those members that are not already set. */
+int
+parse_fmt(struct fmt* fmt, struct auinfo* info)
 {
-	int i = 0;
-	ssize_t got = 0;
-	ssize_t tot = 0;
-	struct riff riff;
-	struct chunk *chunk[MAXCHUNKS];
-	struct chunk *ck;
-
-	if ((got = read_riff(fd, &riff)) == -1) {
-		warnx("error reading riff");
+	if (fmt == NULL || info == NULL)
 		return -1;
-	}
-	tot += got;
-
-	while (i < MAXCHUNKS && (got = read_chunk(fd, &ck)) > 0) {
-		/* FIXME: for the DATA chunk, remember the position */
-		chunk[i++] = ck;
-		tot += got;
-	}
-
-	/* FIXME harvest the chunks for auinfo: mostly the "fmt " chunk */
-
-	return tot;
-}
-
-ssize_t
-wav_parse(struct aufile* file)
-{
-	ssize_t r = 0;
-	ssize_t tot = 0;
-	/*
-	uint16_t flen = 0;
-	uint16_t elen = 0;
-	struct wavhdr hdr;
-	if (NULL == info) {
-		warnx("nowhere to store wav info");
-		return -1;
-	}
-	if (info->type != AU_FILETYPE_WAV) {
-		warnx("not a wav file");
-		return -1;
-	}
-	if ((r = read_riff(fd, &hdr.riff)) == -1) {
-		warnx("error reading riff");
-		return -1;
-	}
-	tot += r;
-	printf("read %d, size %d\n", r, R32LE(hdr.riff.size));
-	if (read(fd, &hdr, 36) != 36) {
-		warnx("error reading wav header");
-		return -1;
-	}
-	*/
-	/*
-	if (strncmp(hdr.fmt_, "fmt ", 4)) {
-		warnx("fmt chunk not found");
-		return -1;
-	}
-	info->channels = R16LE(hdr.chan);
-	info->srate = R32LE(hdr.rate);
-	switch (R16LE(hdr.afmt)) {
+	info->chan = R16LE(fmt->chan);
+	info->rate = R32LE(fmt->rate);
+	switch (R16LE(fmt->afmt)) {
 		case WAVE_FORMAT_PCM:
 			info->encoding |= AU_ENCTYPE_PCM;
-			info->encoding |= (R16LE(hdr.bips) > 8)
+			info->encoding |= (R16LE(fmt->bips) > 8)
 				? AU_ENCODING_SIGNED : AU_ENCODING_UNSIGNED;
 			break;
 		case WAVE_FORMAT_FLOAT:
@@ -201,51 +146,68 @@ wav_parse(struct aufile* file)
 			// FIXME
 			break;
 	}
-	switch (flen = R32LE(hdr.flen)) {
-		case 16:
-			break;
-		case 18:
-		case 40:
-			if (read(fd, &hdr.elen, 2) != 2) {
-				warnx("error reading fmt extension length");
-				return -1;
-			}
-			elen = R16LE(hdr.elen);
-			break;
-		default:
-			break;
-	}
-	switch (elen) {
-		case 0:
-			break;
-		case 22:
-			if (read(fd, &hdr.vbps, 22) != 22) {
-				warnx("error reading wav fmt extension");
-				return -1;
-			}
-			break;
-		default:
-			break;
-	}
+	info->encoding |= R16LE(fmt->bips);
 	info->encoding |= AU_ORDER_LE;
-	info->encoding |= R16LE(hdr.bips);
-	if (read(fd, &hdr.data, 8) != 8) {
-		warnx("error reading data chunk");
-		return -1;
-	}
-	if (strncmp(hdr.data, "data", 4)) {
-		warnx("data chunk not found");
-		return -1;
-	}
-	*/
 	return 0;
+}
+
+int
+parse_fact(struct fact* fact, struct auinfo* info)
+{
+	if (fact == NULL || info == NULL)
+		return -1;
+	info->nframes = R32LE(fact->frames);
+	return 0;
+}
+
+/* Read a WAV header: all chunks except the DATA chunk.
+ * Note that the DATA chunk is not necessarily the last.
+ * Return number of bytes read, or -1 on error. */
+ssize_t
+wav_readhdr(struct aufile* file)
+{
+	ssize_t got = 0;
+	struct wavhdr head;
+	struct chunk *ck;
+
+	if ((got = read_riff(file->fd, &head.riff)) == -1) {
+		warnx("error reading riff");
+		return -1;
+	}
+	head.ncks = 0;
+	file->hlen += got;
+	while (head.ncks < MAXCHUNKS && (got = read_chunk(file->fd, &ck)) > 0) {
+		if (ck->type == CHUNK_DATA) {
+			/* Don't count it towards the header size,
+			 * but remember where audio data starts. */
+			file->dpos = file->hlen + 8;
+		} else {
+			file->hlen += got;
+			head.chunk[head.ncks++] = ck;
+		}
+		if (ck->type == CHUNK_FMT) {
+			parse_fmt(ck->data, &file->info);
+		} else if (ck->type == CHUNK_FACT) {
+			parse_fact(ck->data, &file->info);
+		}
+	}
+	if (head.ncks == MAXCHUNKS)
+		warnx("only reading the first %d chunks", NUMCHUNKS);
+	if (got == -1) {
+		warnx("error reading chunk");
+		return -1;
+	}
+	if ((file->head = calloc(1, sizeof(head))) == NULL)
+		err(1, NULL);
+	memcpy(file->head, &head, sizeof(head));
+	return file->hlen;
 }
 
 /* Write a WAV header at the start of an open file as per auinfo.
  * Seek there and back, so that subsequent samples are written correctly.
  * Return bytes written, or -1 on error. */
 ssize_t
-wav_writehdr(int fd, struct header* h)
+wav_writehdr(struct aufile* file)
 {
 	/*
 	off_t pos;
@@ -292,9 +254,9 @@ wav_writehdr(int fd, struct header* h)
 int
 wav_init(struct aufile *file)
 {
-	if (file == NULL || file->info == NULL)
+	if (file == NULL)
 		return -1;
-	if (file->info->type != AU_FILETYPE_WAV) {
+	if (file->info.type != AU_FILETYPE_WAV) {
 		warnx("Will not intitialize non WAV file as WAV");
 		return -1;
 	}

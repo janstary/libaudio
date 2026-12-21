@@ -108,11 +108,9 @@ auopen(const char* path, int mode, struct auinfo* info)
 			goto err;
 		}
 	}
-	file->info = info; /* FIXME make a copy */
 	file->mode = mode;
+	file->info = *info;
 	file->path = strdup(path);
-	if ((file->head = calloc(1, sizeof(struct header))) == NULL)
-		err(1, NULL);
 	switch (info->type) {
 		case AU_FILETYPE_RAW:
 			break;
@@ -125,12 +123,12 @@ auopen(const char* path, int mode, struct auinfo* info)
 			break;
 	}
 	if (file->mode == AU_READ) {
-		file->readhdr(file->fd, file->head);
+		file->readhdr(file);
 		/* FIXME figure out the auinfo from the header */
 	}
 	if (file->mode == AU_WRITE) {
-		/* FIXME figure the header out from the auinfo */
-		file->writehdr(file->fd, file->head);
+		/* FIXME prepare the header from the auinfo */
+		file->writehdr(file);
 	}
 	return file;
 err:

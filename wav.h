@@ -3,6 +3,12 @@
 
 #include "audio.h"
 
+struct riff {
+	char		riff[4]; /* "RIFF" */
+	unsigned char	size[4]; /* size of file, minus these 8 bytes */
+	char		wave[4]; /* "WAVE" */
+};
+
 struct ckhdr {
 	char		ckid[4];
 	unsigned char	size[4];
@@ -24,21 +30,6 @@ struct chunk {
 	uint32_t	size;
 	struct ckhdr	head;
 	void*		data;
-};
-
-struct riff {
-	char		riff[4]; /* "RIFF" */
-	unsigned char	size[4]; /* size of file, minus these 8 bytes */
-	char		wave[4]; /* "WAVE" */
-};
-
-struct fext {
-	unsigned char	elen[2];	/* extension length */
-	unsigned char	vbps[2];	/* valid bits per sample */
-	unsigned char	spkr[4];	/* speaker position */
-	unsigned char	guid[2];	/* subformat */
-	unsigned char	fill[14];	/* =FEXTFILL */
-#define FEXTFILL "\x00\x00\x00\x00\x10\x00\x80\x00\x00\xAA\x00\x38\x9B\x71"
 };
 
 struct fmt {
@@ -72,13 +63,18 @@ struct fmt {
 	unsigned char fext[];	/* struct fext */
 };
 
-struct wavhdr {
-#define MAXCHUNKS	32
-	struct riff	riff;
-	struct chunk*	chunks[MAXCHUNKS];
+struct fext {
+	unsigned char	elen[2];	/* extension length */
+	unsigned char	vbps[2];	/* valid bits per sample */
+	unsigned char	spkr[4];	/* speaker position */
+	unsigned char	guid[2];	/* subformat */
+	unsigned char	fill[14];	/* =FEXTFILL */
+#define FEXTFILL "\x00\x00\x00\x00\x10\x00\x80\x00\x00\xAA\x00\x38\x9B\x71"
 };
 
-int	wav_init	(struct aufile *);
+struct fact {
+	unsigned char	frames[4];
+};
 
 struct bext {
 	char	description[256];	/* 64 short + 192 long */
@@ -100,9 +96,17 @@ struct bext {
 	char	history[];		/* EBU R98-1999 */
 };
 
-typedef struct {
-	u_int32_t	samples;
-} fact_t;
+struct wavhdr {
+#define MAXCHUNKS	32
+	struct riff	riff;
+	struct chunk*	chunk[MAXCHUNKS];
+	int		ncks;
+};
+
+int	wav_init	(struct aufile *);
+
+
+
 
 typedef struct {
 	u_int32_t	id;

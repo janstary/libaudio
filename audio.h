@@ -93,24 +93,19 @@ struct auinfo {
 	uint64_t		nframes;
 };
 
-struct header {
-	uint32_t	size;
-	void*		data;
-};
-
 struct aufile {
 	int			fd;
-	char*			path;
+	char *			path;
 #define AU_READ			0
 #define AU_WRITE		1
 	int			mode;
-	size_t			dpos; /* audio data starts at this byte */
-	struct header*		head;
-	struct auinfo*		info;
+	size_t			dpos; /* audio data starts at this byte	*/
+	size_t			hlen; /* header length: all metadata	*/
+	void *			head;
+	struct auinfo		info;
 
-	ssize_t (*readhdr)	(int, struct header*);
-	/*ssize_t (*parsehdr)	(int, struct header*);*/
-	ssize_t (*writehdr)	(int, struct header*);
+	ssize_t (*readhdr)	(struct aufile*);
+	ssize_t (*writehdr)	(struct aufile*);
 };
 
 uint8_t		suff2type (const char*);
