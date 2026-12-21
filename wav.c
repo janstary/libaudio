@@ -43,7 +43,7 @@ read_riff(int fd, struct riff *riff)
 	}
 	size = R32LE(riff->size);
 	if (size != buf.st_size - 8) {
-		warnx("RIFF header broken: size %d != %lld", size, buf.st_size);
+		warnx("broken header: size %d != %lld - 8", size, buf.st_size);
 		/* no reason to give up on reading the file */
 	}
 	if (strncmp(riff->wave, "WAVE", 4)) {
@@ -206,7 +206,6 @@ wav_writehdr(struct aufile* file)
 	struct fmt fmt;
 	struct riff riff;
 	struct chunk chunk;
-	struct wavhdr * hdr;
 	if (file == NULL || file->head == NULL ) {
 		warnx("cannot write a null header");
 		return -1;
@@ -215,7 +214,6 @@ wav_writehdr(struct aufile* file)
 		warnx("file is not open for writing");
 		return -1;
 	}
-	hdr = (struct wavhdr*) file->head;
 	if (file->wpos) {
 		if ((pos = lseek(file->fd, 0, SEEK_CUR))) {
 			warn("cannot get file position");
