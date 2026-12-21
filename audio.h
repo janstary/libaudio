@@ -100,6 +100,8 @@ struct aufile {
 #define AU_WRITE		1
 	int			mode;
 	size_t			dpos; /* audio data starts at this byte	*/
+	size_t			rpos; /* next sample will be red from here */
+	size_t			wpos; /* next sample will be written here */
 	size_t			hlen; /* header length: all metadata	*/
 	void *			head;
 	struct auinfo		info;

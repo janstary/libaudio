@@ -1,3 +1,16 @@
+auinfo->keep:
+	read: retain uknown/unneeded pieces of the header
+	(such as cuepoints in a wav file)
+	write: write the unknwon pieces into the header
+
+	note that the reading and writing differs for file types:
+	we might read cue points from a wav file and want to save them
+	into a completely differemt format (whch has no CUE chunk)
+
+	also, the unknown chunks might be wrong after processing:
+	for example, converting to s16le can make fmt ext unnecessary;
+	and converting to floats might make fmt ext necessary
+
 preserve unknown fields from headers
 	currently, out wav header only cares about the audio format
 	and ignores the cuepoints and labls and whatnot; so we lose

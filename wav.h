@@ -72,30 +72,6 @@ struct fext {
 #define FEXTFILL "\x00\x00\x00\x00\x10\x00\x80\x00\x00\xAA\x00\x38\x9B\x71"
 };
 
-struct fact {
-	unsigned char	frames[4];
-};
-
-struct bext {
-	char	description[256];	/* 64 short + 192 long */
-	char	originator[32];
-	char	orig_ref[32];		/* see EBU Recommendation R99-1999 */
-	char	orig_date[10];		/* yyyy-mm-dd */
-	char	orig_time[8];		/* hh-mm-ss */
-	/*
-	// why does this screw up the alignment ...
-	int32_t	timeref_lo;
-	int32_t	timeref_hi;
-	// ... while this works?
-	// Both is 64bits, no?
-	*/
-	char	timeref[8];
-	int16_t	version;
-	char	umid[64];		/* SPMTE 330M */
-	char	reserved[190];
-	char	history[];		/* EBU R98-1999 */
-};
-
 struct wavhdr {
 #define MAXCHUNKS	32
 	struct riff	riff;

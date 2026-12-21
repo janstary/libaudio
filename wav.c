@@ -44,7 +44,7 @@ read_riff(int fd, struct riff *riff)
 	size = R32LE(riff->size);
 	if (size != buf.st_size - 8) {
 		warnx("RIFF header broken: size %d != %lld", size, buf.st_size);
-		/* carry on: don't give up on reading the file */
+		/* no reason to give up on reading the file */
 	}
 	if (strncmp(riff->wave, "WAVE", 4)) {
 		warnx("WAVE header not found");
@@ -151,103 +151,113 @@ parse_fmt(struct fmt* fmt, struct auinfo* info)
 	return 0;
 }
 
-int
-parse_fact(struct fact* fact, struct auinfo* info)
-{
-	if (fact == NULL || info == NULL)
-		return -1;
-	info->nframes = R32LE(fact->frames);
-	return 0;
-}
-
-/* Read a WAV header: all chunks except the DATA chunk.
- * Note that the DATA chunk is not necessarily the last.
- * Return number of bytes read, or -1 on error. */
+/* Read a WAV header: all chunks except the DATA chunk. Note that the DATA
+ * chunk is not necessarily the last. Keep the chunks we don't use for auinfo:
+ * don't discard metadata. Return number of bytes read, or -1 on error.
+ * FIXME: that's file->hlen, so what should we return instead? */
 ssize_t
 wav_readhdr(struct aufile* file)
 {
 	ssize_t got = 0;
-	struct wavhdr head;
 	struct chunk *ck;
+	struct wavhdr *head;
 
-	if ((got = read_riff(file->fd, &head.riff)) == -1) {
+	if ((head = file->head = calloc(1, sizeof(struct wavhdr))) == NULL)
+		err(1, NULL);
+	if ((got = read_riff(file->fd, &head->riff)) == -1) {
 		warnx("error reading riff");
 		return -1;
 	}
-	head.ncks = 0;
 	file->hlen += got;
-	while (head.ncks < MAXCHUNKS && (got = read_chunk(file->fd, &ck)) > 0) {
+	while (head->ncks < MAXCHUNKS && (got= read_chunk(file->fd, &ck)) > 0) {
 		if (ck->type == CHUNK_DATA) {
 			/* Don't count it towards the header size,
 			 * but remember where audio data starts. */
-			file->dpos = file->hlen + 8;
+			file->dpos = file->hlen + sizeof(struct ckhdr);
+			if (file->mode == AU_READ)
+				file->rpos = file->dpos;
 		} else {
+			head->chunk[head->ncks++] = ck;
 			file->hlen += got;
-			head.chunk[head.ncks++] = ck;
 		}
 		if (ck->type == CHUNK_FMT) {
 			parse_fmt(ck->data, &file->info);
-		} else if (ck->type == CHUNK_FACT) {
-			parse_fact(ck->data, &file->info);
 		}
 	}
-	if (head.ncks == MAXCHUNKS)
+	if (head->ncks == MAXCHUNKS)
 		warnx("only reading the first %d chunks", NUMCHUNKS);
 	if (got == -1) {
 		warnx("error reading chunk");
 		return -1;
 	}
-	if ((file->head = calloc(1, sizeof(head))) == NULL)
-		err(1, NULL);
-	memcpy(file->head, &head, sizeof(head));
+	if (file->mode == AU_WRITE)
+		file->wpos = file->hlen;
 	return file->hlen;
 }
 
-/* Write a WAV header at the start of an open file as per auinfo.
- * Seek there and back, so that subsequent samples are written correctly.
- * Return bytes written, or -1 on error. */
+/* Write a WAV header at the start of an open file. If we are already writing
+ * samples, seek to the header and back, so that further samples are written
+ * where they belong. Return bytes written, or -1 on error. */
 ssize_t
 wav_writehdr(struct aufile* file)
 {
-	/*
-	off_t pos;
-	struct wavhdr hdr;
-	if (NULL == info)
+	off_t size;
+	off_t pos = 0;
+	struct fmt fmt;
+	struct riff riff;
+	struct chunk chunk;
+	struct wavhdr * hdr;
+	if (file == NULL || file->head == NULL ) {
+		warnx("cannot write a null header");
 		return -1;
-	if (-1 == (pos = lseek(fd, 0, SEEK_CUR)))
+	}
+	if (file->mode != AU_WRITE) {
+		warnx("file is not open for writing");
 		return -1;
-	if (-1 == lseek(fd, 0, SEEK_SET))
-		return -1;
-	*/
-	/*
-	memcpy(hdr.riff, "RIFF", 4);
-	W32LE(hdr.size, 0);	
-	memcpy(hdr.wave, "WAVE", 4);
-	*/
-	/*
-	memcpy(hdr.fmt_, "fmt ", 4);
-	W32LE(hdr.flen, 16);
-	W16LE(hdr.afmt, WAVE_FORMAT_PCM);
-	W16LE(hdr.chan, info->channels);
-	W32LE(hdr.rate, info->srate);
-	W32LE(hdr.bsec, 0);		
-	W16LE(hdr.bypf, 0);	
-	W16LE(hdr.bips, info->encoding & AU_BITSIZE_MASK);
-	*/
+	}
+	hdr = (struct wavhdr*) file->head;
+	if (file->wpos) {
+		if ((pos = lseek(file->fd, 0, SEEK_CUR))) {
+			warn("cannot get file position");
+			return -1;
+		}
+		if (-1 == lseek(file->fd, 0, SEEK_SET)) {
+			warn("cannot seek to start of file");
+			return -1;
+		}
+	}
+	size = 1234; /* FIXME stat() */
+	memcpy(riff.riff, "RIFF", 4);
+	memcpy(riff.wave, "WAVE", 4);
+	W32LE(riff.size, size - 8);
+	if (write(file->fd, &riff, 12) != 12)
+		err(1, NULL);
+	memcpy(chunk.head.ckid, "fmt ", 4);
+	W32LE(chunk.head.size, 16);
+	if (write(file->fd, &chunk.head, 8) != 8)
+		err(1, NULL);
+	W16LE(fmt.afmt, WAVE_FORMAT_PCM);
+	W16LE(fmt.chan, file->info.chan);
+	W32LE(fmt.rate, file->info.rate);
+	W32LE(fmt.bsec, 0); /* FIXME */
+	W16LE(fmt.bypf, 0); /* FIXME */
+	W16LE(fmt.bips, file->info.encoding & AU_BITSIZE_MASK);
+	if (write(file->fd, &fmt, 12) != 12)
+		err(1, NULL);
 	/* FIXME extension if needed
 	unsigned char	elen[2];
 	unsigned char	vbps[2];
 	unsigned char	spkr[4];
 	unsigned char	guid[16];
 	*/
-	/*
-	memcpy(hdr.data, "data", 4);
-	W32LE(hdr.dlen, 0);	
-	if ((write(fd, &hdr, 36)) != 36)
+	/* prepare and write PAD if needed */
+	/* write the "data" chunk header */
+	memcpy(chunk.head.ckid, "data", 4);
+	W32LE(chunk.head.size, size - 8);  /* FIXME */
+	if ((write(file->fd, &chunk.head, 8)) != 8)
 		err(1, NULL);
-	if (-1 == lseek(fd, pos, SEEK_SET))
-		return -1;
-	*/
+	if ((pos) && lseek(file->fd, pos, SEEK_SET) == -1)
+		err(1, NULL);
 	return 0;
 }
 
